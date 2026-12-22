@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PathWarrant</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>PathWarrant</h1>
+  <p>Answers a multi-step question only when every link in the evidence is there.</p>
+</header>
+<main>
+  <section class="ask">
+    <label for="pick">Test question</label>
+    <select id="pick"></select>
+    <p class="note">12 test questions drawn at random, so some answers are wrong. It opens on one that works.</p>
+    <div class="versions" role="group" aria-label="Evidence version">
+      <button id="complete" type="button">All evidence present</button>
+      <button id="broken" type="button">Key evidence missing</button>
+    </div>
+  </section>
+  <section class="case">
+    <div class="board">
+      <h2 id="question"></h2>
+      <div id="verdict" aria-live="polite"></div>
+      <svg id="graph" viewBox="0 0 720 330" role="img" aria-label="Evidence path"></svg>
+      <ol id="path"></ol>
+    </div>
+    <aside>
+      <h3>Source passages</h3>
+      <p id="hint"></p>
+      <ul id="passages"></ul>
+    </aside>
+  </section>
+  <section class="results">
+    <h2>Measured on held-out questions</h2>
+    <p id="scope"></p>
+    <div class="charts">
+      <figure><figcaption>Evidence found in the top 4 passages</figcaption><div id="retrieval"></div></figure>
+      <figure><figcaption>Telling answerable from unanswerable (AUROC, 0.5 is guessing)</figcaption><div id="gate"></div></figure>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
