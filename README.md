@@ -6,6 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/code-MIT-0b7a5b.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11+-17252b.svg)
 
+**[Live demo](https://abh-igyan.github.io/PathWarrant/)** (replays recorded results) · **[Demo video](https://abh-igyan.github.io/PathWarrant/demo.mp4)** (82 seconds)
+
 ![PathWarrant showing an evidence graph and its answer](docs/demo.png)
 
 ## The problem
