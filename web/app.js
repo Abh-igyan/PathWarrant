@@ -112,7 +112,7 @@ async function start() {
   examples = data.examples;
   $("hint").textContent = live
     ? "Highlighted passages form the evidence path. Remove one to see the decision change."
-    : "Highlighted passages form the evidence path. Run the app locally to remove passages yourself.";
+    : "Highlighted passages form the evidence path. This hosted page replays results recorded from the trained models; run the app locally to remove passages yourself.";
   $("pick").replaceChildren(...examples.map((e, i) => { const o = el("option", `${e.hops} steps: ${e.question}`); o.value = i; return o; }));
   const choose = (i) => { current = examples[i]; removed.clear(); update(); };
   $("pick").onchange = (e) => choose(e.target.value);
