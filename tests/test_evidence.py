@@ -38,4 +38,5 @@ def test_bm25_prefers_matching_text():
 
 def test_training_splits_do_not_overlap():
     spans = sorted(RANGES[s][1:] for s in ("ranker", "verifier", "calibration"))
+    assert RANGES["threshold"][2] <= RANGES["test"][1]  # both come from the dev file
     assert all(a[1] <= b[0] for a, b in itertools.pairwise(spans))

@@ -1,11 +1,11 @@
-"""Question-level splits. The test split comes from MuSiQue's own dev file."""
+"""Question-level splits. Threshold and test come from MuSiQue's own dev file."""
 
 from collections import defaultdict
 from pathlib import Path
 
 from .data import Example, bucket, read
 
-TRAIN = Path("data/raw/train_sample.jsonl")
+TRAIN = Path("data/raw/train.jsonl")
 DEV = Path("data/raw/dev.jsonl")
 # Disjoint id ranges: the verifier must learn from ranker scores on questions the
 # ranker never saw, otherwise it learns to trust scores that are too good.
@@ -13,7 +13,10 @@ RANGES = {
     "ranker": (TRAIN, 0.00, 0.32),
     "verifier": (TRAIN, 0.32, 0.66),
     "calibration": (TRAIN, 0.66, 0.77),
-    "test": (DEV, 0.00, 0.26),
+    # The threshold is set on dev questions, which are distributed like the test
+    # ones. One chosen on train questions let far more wrong answers through.
+    "threshold": (DEV, 0.00, 0.26),
+    "test": (DEV, 0.26, 1.00),
 }
 
 

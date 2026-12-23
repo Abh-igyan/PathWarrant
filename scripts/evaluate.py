@@ -1,4 +1,4 @@
-"""Choose settings on calibration questions, then report once on the test split."""
+"""Choose settings on calibration and threshold questions, then report on the test split."""
 
 import argparse
 import json
@@ -39,8 +39,12 @@ def recall(examples, score_rows, k: int) -> np.ndarray:
 
 
 cal, test = load("calibration", args.limit), load("test", args.limit)
+thr = load("threshold", args.limit)
 g_cal = [EvidenceGraph(e.passages) for e in cal]
 g_test = [EvidenceGraph(e.passages) for e in test]
+g_thr = [EvidenceGraph(e.passages) for e in thr]
+l_thr = cached("ranker_threshold")
+y_thr = np.array([e.answerable for e in thr], int)
 l_cal, l_test, l_base = cached("ranker_calibration"), cached("ranker_test"), cached("base_test")
 y_cal = np.array([e.answerable for e in cal], int)
 y = np.array([e.answerable for e in test], int)
@@ -91,7 +95,7 @@ differences = {
 }
 
 # --- should we answer? ----------------------------------------------------------------
-verifier = Scorer(args.root / "models/verifier", max_length=256)
+verifier = Scorer(args.root / "models/verifier", max_length=None)
 
 
 def signals(graphs, examples, logits, d):
@@ -103,29 +107,35 @@ def signals(graphs, examples, logits, d):
 
 f_cal, v_cal = signals(g_cal, cal, l_cal, damping)
 f_test, v_test = signals(g_test, test, l_test, damping)
+f_thr, v_thr = signals(g_thr, thr, l_thr, damping)
 n_rank = 4  # FEATURES[:4] are ranker probabilities, the rest come from the graph
-views = {
-    "Top ranker score": (f_cal[:, :1], f_test[:, :1], FEATURES[:1]),
-    "All ranker scores": (f_cal[:, :n_rank], f_test[:, :n_rank], FEATURES[:n_rank]),
-    "Ranker + graph signals": (f_cal, f_test, FEATURES),
-    "Verifier": (v_cal[:, None], v_test[:, None], ("verifier",)),
-    "Verifier + ranker + graph": (
-        np.c_[f_cal, v_cal],
-        np.c_[f_test, v_test],
-        (*FEATURES, "verifier"),
-    ),
-}
+
+
+def views_of(f, v):
+    return {
+        "Top ranker score": (f[:, :1], FEATURES[:1]),
+        "All ranker scores": (f[:, :n_rank], FEATURES[:n_rank]),
+        "Ranker + graph signals": (f, FEATURES),
+        "Verifier": (v[:, None], ("verifier",)),
+        "Verifier + ranker + graph": (np.c_[f, v], (*FEATURES, "verifier")),
+    }
+
+
+views, on_test, on_thr = views_of(f_cal, v_cal), views_of(f_test, v_test), views_of(f_thr, v_thr)
 gate, probs = {}, {}
 hops = np.array([e.hops for e in test])
-for name, (xc, xt, names) in views.items():
+for name, (xc, names) in views.items():
+    xt = on_test[name][0]
     model = Calibrator.fit(names, xc, y_cal)
     p = probs[name] = model.predict(xt)
-    # Threshold from calibration, so the test false-answer rate is a genuine check.
-    t = threshold_for(y_cal, model.predict(xc), args.budget)
+    # Threshold from its own split, so the test false-answer rate is a genuine check.
+    p_cal = model.predict(xc)
+    t = threshold_for(y_thr, model.predict(on_thr[name][0]), args.budget)
     pair = {}
     for e, value in zip(test, p, strict=True):
         pair.setdefault(e.qid, {})[e.answerable] = value
     gate[name] = {
+        "calibration_auroc": auroc(y_cal, p_cal),  # for choosing between models
         "auroc": auroc(y, p),
         "ci": bootstrap(lambda i, p=p: auroc(y[i], p[i]), ids),
         "ece": ece(y, p),

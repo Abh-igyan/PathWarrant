@@ -16,6 +16,9 @@ from pathwarrant.splits import load
 parser = argparse.ArgumentParser()
 parser.add_argument("--limit", type=int, help="ids per split, for a smoke test")
 parser.add_argument("--out", type=Path, default=Path("."))
+parser.add_argument("--verifier-base", default="microsoft/deberta-v3-base")
+parser.add_argument("--verifier-length", type=int, default=384)
+parser.add_argument("--verifier-lr", type=float, default=2e-5)
 args = parser.parse_args()
 MODELS, CACHE = args.out / "models", args.out / "data/cache"
 CACHE.mkdir(parents=True, exist_ok=True)
@@ -77,15 +80,19 @@ if not (MODELS / "verifier/config.json").exists():
         for e, s in zip(examples, train_logits, strict=True)
     ]
     log(f"training verifier on {len(texts)} rows")
-    verifier = Scorer(MODELS / "ranker", max_length=256)
+    verifier = Scorer(args.verifier_base, max_length=args.verifier_length)
     history = verifier.fit(
-        [e.question for e in examples], texts, [float(e.answerable) for e in examples], epochs=2
+        [e.question for e in examples],
+        texts,
+        [float(e.answerable) for e in examples],
+        epochs=2,
+        lr=args.verifier_lr,
     )
     verifier.save(MODELS / "verifier")
     (CACHE / "verifier_history.json").write_text(json.dumps(history))
     del verifier
 
-for split in ("calibration", "test"):
+for split in ("calibration", "threshold", "test"):
     score_split("ranker", split, ranker)
 del ranker
 score_split("base", "test", Scorer(BASE, max_length=160))

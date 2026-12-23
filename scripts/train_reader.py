@@ -26,7 +26,7 @@ def cached(split):
 
 def paths(split):
     """Retrieved evidence, as at test time, for the answerable questions of a split."""
-    for e, s in zip(load(split), cached(split), strict=True):
+    for e, s in zip(load(split, args.limit), cached(split), strict=True):
         if e.answerable:
             g = EvidenceGraph(e.passages)
             yield e, context(g, e.question, select(g, e.question, s, damping).order)[0]

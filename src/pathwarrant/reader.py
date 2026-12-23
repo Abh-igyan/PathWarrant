@@ -12,6 +12,7 @@ from transformers import AutoModelForQuestionAnswering, AutoTokenizer
 from .data import Passage
 from .evidence import compress, wanted_words
 from .graph import EvidenceGraph
+from .scorer import DEVICE
 
 BASE = "deepset/minilm-uncased-squad2"
 
@@ -47,7 +48,7 @@ class Reader:
 
     def __init__(self, path: str | Path = BASE, max_length: int = 384):
         self.tokenizer = AutoTokenizer.from_pretrained(path)
-        self.model = AutoModelForQuestionAnswering.from_pretrained(path).eval()
+        self.model = AutoModelForQuestionAnswering.from_pretrained(path).to(DEVICE).eval()
         self.max_length = max_length
 
     def _encode(self, questions: Sequence[str], texts: Sequence[str]):
@@ -62,7 +63,7 @@ class Reader:
         )
         offsets = enc.pop("offset_mapping")
         inside = torch.tensor([[s == 1 for s in enc.sequence_ids(n)] for n in range(len(texts))])
-        return enc, offsets, inside
+        return enc.to(DEVICE), offsets.to(DEVICE), inside.to(DEVICE)
 
     @torch.inference_mode()
     def read(self, question: str, text: str, max_tokens: int = 24) -> tuple[str, int]:

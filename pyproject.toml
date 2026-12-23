@@ -8,7 +8,7 @@ license = "MIT"
 dependencies = ["torch", "transformers", "numpy", "fastapi", "uvicorn"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "httpx", "scikit-learn", "matplotlib"]
+dev = ["pytest", "ruff", "httpx", "sentencepiece", "protobuf", "scikit-learn", "matplotlib"]
 
 [build-system]
 requires = ["hatchling"]

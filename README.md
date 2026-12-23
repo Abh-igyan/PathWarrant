@@ -36,56 +36,67 @@ flowchart LR
 3. **Verify.** A second cross-encoder reads the evidence path. A logistic model combines its score with ranker and graph signals into one calibrated probability.
 4. **Answer or abstain.** Above the threshold, a reader copies the answer from the evidence. It cannot output text that is not in the passages.
 
-All three models are small PyTorch / Hugging Face transformers, trained and run on a laptop CPU. No GPU or API key is needed.
+All three models are PyTorch / Hugging Face transformers: two MiniLM models for ranking and reading, and a DeBERTa-v3-base verifier. They were trained on one Kaggle T4 GPU and run on a laptop CPU, with no API key.
 
 ## Results
 
-Tested on 625 questions from the [MuSiQue](https://github.com/StonyBrookNLP/musique) dev set. Each appears twice with identical wording: once answerable, once with needed evidence removed. Reading the question alone therefore gives no hint. Brackets are 95% bootstrap intervals, resampled by question.
+Tested on 1,792 questions from the [MuSiQue](https://github.com/StonyBrookNLP/musique) dev set. Each appears twice with identical wording: once answerable, once with needed evidence removed. Reading the question alone therefore gives no hint. Brackets are 95% bootstrap intervals, resampled by question.
 
 **Finding the evidence** (share of needed passages in the top 4 of about 20)
 
 | Method | Recall@4 |
 |---|---|
-| BM25 | 0.489 [0.464, 0.512] |
-| BM25 + graph | 0.547 [0.524, 0.570] |
-| Pretrained ranker | 0.597 [0.577, 0.616] |
-| Fine-tuned ranker | 0.730 [0.711, 0.751] |
-| Fine-tuned ranker + graph | **0.757** [0.736, 0.780] |
+| BM25 | 0.505 [0.493, 0.518] |
+| BM25 + graph | 0.560 [0.547, 0.573] |
+| Pretrained ranker | 0.617 [0.605, 0.630] |
+| Fine-tuned ranker | 0.818 [0.807, 0.829] |
+| Fine-tuned ranker + graph | **0.820** [0.809, 0.831] |
 
 **Deciding whether to answer** (AUROC, 0.5 is guessing)
 
 | Signal | AUROC |
 |---|---|
-| Top ranker score | 0.657 [0.638, 0.678] |
-| All ranker scores | 0.700 [0.681, 0.720] |
-| Ranker + graph signals | 0.732 [0.712, 0.752] |
-| Verifier alone | 0.748 [0.727, 0.769] |
-| Verifier + ranker + graph | **0.773** [0.754, 0.794] |
+| Top ranker score | 0.669 [0.658, 0.679] |
+| All ranker scores | 0.724 [0.712, 0.736] |
+| Ranker + graph signals | 0.769 [0.757, 0.781] |
+| Verifier alone | 0.856 [0.844, 0.867] |
+| Verifier + ranker + graph | **0.868** [0.858, 0.879] |
 
-The full system gives the answerable version of a question the higher confidence in 83.4% of pairs. Its calibration error (ECE) is 0.031.
+At its threshold the full system answers 79.8% of answerable questions and 22.2% of unanswerable ones. It gives the answerable version of a question the higher confidence in 91.0% of pairs, and its calibration error (ECE) is 0.052.
 
 **Final answers** (exact match, 250 sampled answerable questions)
 
 | Reader | Exact match |
 |---|---|
-| Off-the-shelf | 0.168 [0.124, 0.216] |
-| Fine-tuned on evidence paths | **0.332** [0.276, 0.392] |
+| Off-the-shelf | 0.208 [0.164, 0.260] |
+| Fine-tuned on evidence paths | **0.436** [0.380, 0.496] |
+
+### What more data and a bigger verifier changed
+
+All three were scored on the same 1,792 test questions. The DeBERTa verifier was chosen over the small one by its AUROC on calibration questions.
+
+| Trained with | Recall@4 | AUROC | Exact match |
+|---|---|---|---|
+| A fifth of the train file, MiniLM verifier | 0.768 | 0.777 | 0.288 |
+| Full train file, MiniLM verifier | 0.820 | 0.836 | 0.436 |
+| Full train file, DeBERTa verifier | 0.820 | **0.868** | 0.436 |
 
 ### What the graph adds
 
 | Added to | Metric | Gain |
 |---|---|---|
-| BM25 | recall@4 | +0.058 [0.042, 0.075] |
-| Fine-tuned ranker | recall@4 | +0.027 [0.009, 0.045] |
-| Ranker scores | answerability AUROC | +0.032 [0.019, 0.042] |
+| BM25 | recall@4 | +0.055 [0.045, 0.064] |
+| Fine-tuned ranker | recall@4 | +0.002 [-0.004, 0.008] |
+| Ranker scores | answerability AUROC | +0.045 [0.038, 0.052] |
 
-Every interval excludes zero, but the gain shrinks as the ranker gets stronger: fine-tuning does most of the work in retrieval, and the graph adds a smaller, consistent improvement on top.
+The graph helps a weak retriever find evidence, but not a well-trained one: with the ranker trained on a fifth of the data it still added a few points, and with the full data that gain is gone. Its signals do still help decide whether to answer when only ranker scores are available. Once the verifier is in, most of the decision comes from the verifier.
 
 ## Limitations
 
-- **It still makes mistakes.** The threshold targets a 20% false-answer rate. On the test set it answered 21.8% of unanswerable questions and 59.7% of answerable ones.
-- **Final answers are the weakest part.** Most are still not an exact match, and the gate judges whether evidence is complete, not whether the extracted answer is right.
-- **The test set was scored more than once.** After the first run I replaced the off-the-shelf reader, which scored poorly, and fixed a bug that merged names across sentence ends. Both changes were checked on calibration questions, then everything was scored again. The two transformers behind the gate were not retrained after the bug fix.
+- **It still makes mistakes.** About one unanswerable question in five gets an answer, and one answerable question in five is refused.
+- **Final answers are the weakest part.** Most are still not an exact match, and the reader sometimes copies a whole clause. The gate judges whether evidence is complete, not whether the extracted answer is right.
+- **The threshold needs examples like the ones it will face.** It is set on 625 dev questions that are not in the test set. A threshold chosen on train questions let about 30% of unanswerable test questions through.
+- **Those 625 questions are not fresh.** Earlier versions were scored on them while the project was being built, which is why they now only set the threshold.
 - **Possible overlap in the base reader.** It was pretrained on SQuAD 2.0, one of the sources MuSiQue was composed from. This affects both readers' scores, not the retrieval or gate results.
 - **Small search space.** Each question comes with about 20 candidate passages, not a full document store.
 - **Simple entity linking.** Entities are capitalised phrases and titles, so aliases such as "USA" and "United States" are not merged.
@@ -105,20 +116,26 @@ pip install -e ".[dev]"
 python -m http.server 8000 --directory web
 ```
 
-**Train the models and run the live demo.** Training took about 2 hours 40 minutes on a Ryzen 3 5300U with 7 GB of RAM. Use a bash shell (Git Bash works on Windows).
+**Train the models.** You need a GPU: training took about an hour on a single Kaggle T4. Install the CUDA build of PyTorch there, and use a bash shell.
 
 ```bash
 mkdir -p data/raw
 URL=https://huggingface.co/datasets/bdsaglam/musique/resolve/main
 curl -L $URL/musique_full_v1.0_dev.jsonl -o data/raw/dev.jsonl
-curl -L $URL/musique_full_v1.0_train.jsonl | python scripts/sample_stream.py 0.2 > data/raw/train_sample.jsonl
+curl -L $URL/musique_full_v1.0_train.jsonl -o data/raw/train.jsonl
 
 python scripts/train.py            # ranker and verifier
-python scripts/evaluate.py         # choose settings, then test
+python scripts/evaluate.py         # choose settings and threshold, then test
 python scripts/compare.py          # what each part adds
 python scripts/train_reader.py
 python scripts/answer_quality.py
+python scripts/answer_quality.py base
 python scripts/build_demo.py
+```
+
+**Run the live demo.** With the trained `models/` folder in place, a CPU is enough. On a Ryzen 3 5300U each question takes about 1.5 seconds and the models need roughly 1.5 GB of RAM. The weights are not included in this repository.
+
+```bash
 uvicorn pathwarrant.server:app     # http://127.0.0.1:8000
 ```
 
@@ -128,7 +145,7 @@ In the live demo you can remove any passage and watch the decision change.
 
 - Both versions of a question always stay in the same split.
 - The verifier trains on questions the ranker never saw, so it does not learn from unrealistically good scores.
-- The graph setting, probability calibration and threshold are chosen on a separate calibration split.
+- The graph setting and probability calibration are chosen on a calibration split, and the threshold on dev questions outside the test set.
 
 ## Layout
 
@@ -142,4 +159,4 @@ In the live demo you can remove any passage and watch the decision change.
 
 ## Credits and licences
 
-The code is under the [MIT License](LICENSE). The passages and questions in `web/examples.json` come from **MuSiQue** (Trivedi et al., TACL 2022), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Base models: [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) and [minilm-uncased-squad2](https://huggingface.co/deepset/minilm-uncased-squad2). The graph retrieval idea follows [HippoRAG](https://arxiv.org/abs/2405.14831).
+The code is under the [MIT License](LICENSE). The passages and questions in `web/examples.json` come from **MuSiQue** (Trivedi et al., TACL 2022), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Base models: [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2), [deberta-v3-base](https://huggingface.co/microsoft/deberta-v3-base) and [minilm-uncased-squad2](https://huggingface.co/deepset/minilm-uncased-squad2). The graph retrieval idea follows [HippoRAG](https://arxiv.org/abs/2405.14831).

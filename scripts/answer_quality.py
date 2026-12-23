@@ -21,7 +21,7 @@ logits = [np.array(r) for r in json.loads(Path("data/cache/ranker_test.json").re
 prob = np.load("data/cache/test_probs.npz")["Verifier_+_ranker_+_graph"]
 _, gate = Calibrator.load(Path("results/gate.json"))
 rows = [i for i, e in enumerate(test) if e.answerable]
-rows = np.random.default_rng(11).choice(rows, 250, replace=False)
+rows = np.random.default_rng(11).choice(rows, min(250, len(rows)), replace=False)
 which = sys.argv[1] if len(sys.argv) > 1 else "tuned"
 reader, correct = Reader("models/reader" if which == "tuned" else BASE), []
 for i in rows:

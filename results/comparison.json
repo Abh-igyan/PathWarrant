@@ -1,0 +1,20 @@
+{
+ "1/5 of train data, small verifier": {
+  "recall@4": 0.768,
+  "calibration_auroc": 0.833,
+  "auroc": 0.777,
+  "exact_match": 0.288
+ },
+ "full train data, small verifier": {
+  "recall@4": 0.82,
+  "calibration_auroc": 0.92,
+  "auroc": 0.836,
+  "exact_match": 0.436
+ },
+ "full train data, DeBERTa verifier": {
+  "recall@4": 0.82,
+  "calibration_auroc": 0.943,
+  "auroc": 0.868,
+  "exact_match": 0.436
+ }
+}

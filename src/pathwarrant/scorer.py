@@ -9,13 +9,17 @@ import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 BASE = "cross-encoder/ms-marco-MiniLM-L6-v2"
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 
 class Scorer:
-    def __init__(self, path: str | Path = BASE, max_length: int = 192):
+    def __init__(self, path: str | Path = BASE, max_length: int | None = 192):
+        """max_length=None uses the length saved with the model (256 if none was)."""
         self.tokenizer = AutoTokenizer.from_pretrained(path)
         self.model = AutoModelForSequenceClassification.from_pretrained(path, num_labels=1)
-        self.max_length = max_length
+        # float(): some checkpoints are stored in half precision, which breaks training.
+        self.model.float().to(DEVICE)
+        self.max_length = max_length or getattr(self.model.config, "pw_max_length", 256)
 
     def _encode(self, questions: Sequence[str], texts: Sequence[str]):
         return self.tokenizer(
@@ -25,7 +29,7 @@ class Scorer:
             max_length=self.max_length,
             padding=True,
             return_tensors="pt",
-        )
+        ).to(DEVICE)
 
     @torch.inference_mode()
     def score(
@@ -38,7 +42,7 @@ class Scorer:
         for start in range(0, len(order), batch_size):
             ix = order[start : start + batch_size]
             batch = self._encode([questions[i] for i in ix], [texts[i] for i in ix])
-            out[ix] = self.model(**batch).logits.squeeze(-1).numpy()
+            out[ix] = self.model(**batch).logits.squeeze(-1).cpu().numpy()
         return out
 
     def fit(
@@ -81,7 +85,9 @@ class Scorer:
                 for m in range(0, len(ix), micro_batch):
                     part = ix[m : m + micro_batch]
                     batch = self._encode([questions[i] for i in part], [texts[i] for i in part])
-                    target = torch.tensor([labels[i] for i in part], dtype=torch.float32)
+                    target = torch.tensor(
+                        [labels[i] for i in part], dtype=torch.float32, device=DEVICE
+                    )
                     # Weight by size so the gradient equals that of the full batch.
                     loss = loss_fn(self.model(**batch).logits.squeeze(-1), target)
                     loss = loss * len(part) / len(ix)
@@ -103,5 +109,6 @@ class Scorer:
         return history
 
     def save(self, path: str | Path) -> None:
+        self.model.config.pw_max_length = self.max_length
         self.model.save_pretrained(path)
         self.tokenizer.save_pretrained(path)

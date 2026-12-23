@@ -28,7 +28,7 @@ class Result:
 class PathWarrant:
     def __init__(self, root: Path = Path(".")):
         self.ranker = Scorer(root / "models/ranker", max_length=160)
-        self.verifier = Scorer(root / "models/verifier", max_length=256)
+        self.verifier = Scorer(root / "models/verifier", max_length=None)
         self.gate, extra = Calibrator.load(root / "results/gate.json")
         self.threshold, self.damping = extra["threshold"], extra["damping"]
         self.reader = Reader(root / "models/reader")
